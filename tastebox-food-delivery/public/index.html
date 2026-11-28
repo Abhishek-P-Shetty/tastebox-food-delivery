@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#ee3a12" />
+  <title>TasteBox — Food Delivery</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/clean.css" />
+  <link rel="stylesheet" href="/premium.css" />
+</head>
+<body>
+  <!-- Aesthetic loading screen (removed by app.js once the app is ready; CSS auto-hides it as a safety net) -->
+  <div class="splash" id="splash" aria-live="polite" aria-label="Loading TasteBox">
+    <div class="splash-glow"></div>
+    <div class="splash-center">
+      <div class="splash-plate">
+        <span class="splash-ring"></span>
+        <span class="splash-emoji">🍱</span>
+      </div>
+      <div class="splash-title">Taste<span>Box</span></div>
+      <div class="splash-sub">Serving something delicious…</div>
+      <div class="splash-bar"><span></span></div>
+      <div class="splash-floaters" aria-hidden="true">
+        <span style="--x:-120px;--d:0s">🍕</span>
+        <span style="--x:-60px;--d:.4s">🍛</span>
+        <span style="--x:0px;--d:.8s">🥗</span>
+        <span style="--x:60px;--d:1.2s">🍜</span>
+        <span style="--x:120px;--d:1.6s">🍰</span>
+      </div>
+    </div>
+  </div>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand" id="brandHome" role="button" tabindex="0">
+        <span class="brand-logo">🍱</span>
+        <div>
+          <div class="brand-name">TasteBox</div>
+          <div class="brand-tag">Honest prices · Allergen-safe</div>
+        </div>
+      </div>
+
+      <span id="navTabs" hidden></span>
+
+      <div class="header-right">
+        <label class="currency-picker" title="Choose the currency prices are shown in">
+          <span>Currency</span>
+          <select data-currency-select aria-label="Currency"></select>
+        </label>
+        <button type="button" class="theme-toggle js-theme-toggle" aria-label="Switch between light and dark mode" title="Switch light / dark mode">
+          <span class="js-theme-icon" aria-hidden="true">🌙</span>
+          <span class="js-theme-label">Dark</span>
+        </button>
+        <div class="auth-area" id="authArea"></div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content" id="mainView">
+    <div class="loading-box">Loading TasteBox...</div>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>TasteBox · Food delivery &amp; management system</div>
+      <div id="healthBadge" class="health-badge">System: Checking...</div>
+    </div>
+  </footer>
+
+  <!-- Login screen: shown after the loading screen until the person signs in (or chooses to look around) -->
+  <div class="login-screen hidden" id="loginScreen" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+    <div class="login-shell">
+      <aside class="login-aside">
+        <div class="login-brand">
+          <span class="login-brand-logo" aria-hidden="true">🍱</span>
+          <span class="login-brand-name">TasteBox</span>
+        </div>
+
+        <div class="login-lead">
+          <h2>Food you can trust, delivered to your door.</h2>
+          <p>Every price is shown in full, with no hidden fees. Allergens are flagged before you order.</p>
+        </div>
+
+        <ul class="login-roles" aria-label="Who uses TasteBox">
+          <li>
+            <span class="login-role-icon" aria-hidden="true">🍽️</span>
+            <div><strong>Customers</strong><span>Browse menus, place an order and track your delivery.</span></div>
+          </li>
+          <li>
+            <span class="login-role-icon" aria-hidden="true">👨‍🍳</span>
+            <div><strong>Restaurants</strong><span>Keep your menu up to date and see new orders.</span></div>
+          </li>
+          <li>
+            <span class="login-role-icon" aria-hidden="true">🛡️</span>
+            <div><strong>Admins</strong><span>Manage customers and restaurants, and view reports.</span></div>
+          </li>
+        </ul>
+      </aside>
+
+      <section class="login-panel">
+        <div class="login-tools">
+          <label class="currency-picker">
+            <span>Currency</span>
+            <select data-currency-select aria-label="Currency"></select>
+          </label>
+          <button type="button" class="theme-toggle js-theme-toggle" aria-label="Switch between light and dark mode" title="Switch light / dark mode">
+            <span class="js-theme-icon" aria-hidden="true">🌙</span>
+            <span class="js-theme-label">Dark</span>
+          </button>
+        </div>
+
+        <div class="login-card">
+          <h1 id="loginTitle">Welcome back</h1>
+          <p class="login-sub" id="loginSub">Sign in to order food, or create a free account.</p>
+
+          <div class="tabs-inline" role="tablist" aria-label="Sign in or create an account">
+            <button type="button" class="tab-pill active" id="tabLoginBtn" role="tab" aria-selected="true" aria-controls="loginForm">Sign in</button>
+            <button type="button" class="tab-pill" id="tabRegisterBtn" role="tab" aria-selected="false" aria-controls="registerForm">Create account</button>
+          </div>
+
+          <p class="form-msg" id="authMessage" role="alert" aria-live="assertive"></p>
+
+          <!-- Sign in (Customer.Login) -->
+          <form id="loginForm" class="stack login-form" role="tabpanel" aria-labelledby="tabLoginBtn" novalidate>
+            <label>
+              <span>Email address</span>
+              <input type="email" name="email" required autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="you@example.com" />
+            </label>
+            <label>
+              <span>Password</span>
+              <span class="pw-wrap">
+                <input type="password" name="password" required autocomplete="current-password" placeholder="Your password" />
+                <button type="button" class="pw-toggle" data-pw-toggle aria-pressed="false">Show</button>
+              </span>
+            </label>
+            <button type="submit" class="btn btn-primary btn-full btn-lg">Sign in</button>
+          </form>
+
+          <!-- Create account (Customer.Register): name, phone, address, email -->
+          <form id="registerForm" class="stack login-form hidden" role="tabpanel" aria-labelledby="tabRegisterBtn" novalidate>
+            <fieldset class="role-choice">
+              <legend>What would you like to do?</legend>
+              <label class="role-option">
+                <input type="radio" name="role" value="customer" checked />
+                <span class="role-card"><span class="role-emoji" aria-hidden="true">🍽️</span><span><strong>Order food</strong><small>I'm a customer</small></span></span>
+              </label>
+              <label class="role-option">
+                <input type="radio" name="role" value="owner" />
+                <span class="role-card"><span class="role-emoji" aria-hidden="true">👨‍🍳</span><span><strong>Sell food</strong><small>I own a restaurant</small></span></span>
+              </label>
+            </fieldset>
+
+            <label>
+              <span>Your name</span>
+              <input type="text" name="name" required minlength="2" autocomplete="name" placeholder="Aarav Sharma" />
+            </label>
+            <label>
+              <span>Email address</span>
+              <input type="email" name="email" required autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="you@example.com" />
+            </label>
+            <label>
+              <span>Phone number</span>
+              <input type="tel" name="phone" autocomplete="tel" inputmode="tel" placeholder="+91 98765 43210" />
+            </label>
+            <label id="addressField">
+              <span>Delivery address</span>
+              <textarea name="address" rows="2" autocomplete="street-address" placeholder="12 MG Road, Bengaluru"></textarea>
+              <small class="field-hint">House number, street and city. You can add more addresses later.</small>
+            </label>
+            <label>
+              <span>Choose a password</span>
+              <span class="pw-wrap">
+                <input type="password" name="password" required minlength="6" autocomplete="new-password" placeholder="At least 6 characters" />
+                <button type="button" class="pw-toggle" data-pw-toggle aria-pressed="false">Show</button>
+              </span>
+            </label>
+            <button type="submit" class="btn btn-primary btn-full btn-lg">Create my account</button>
+          </form>
+
+          <div class="demo-block" id="demoBlock">
+            <p class="demo-title">Just want to try it? Use a demo account.</p>
+            <div class="demo-buttons">
+              <button type="button" class="demo-btn" data-demo-email="customer@tastebox.app" data-demo-pass="Customer@123"><span aria-hidden="true">🍽️</span>Customer</button>
+              <button type="button" class="demo-btn" data-demo-email="owner@tastebox.app" data-demo-pass="Owner@123"><span aria-hidden="true">👨‍🍳</span>Restaurant</button>
+              <button type="button" class="demo-btn" data-demo-email="admin@tastebox.app" data-demo-pass="Admin@123"><span aria-hidden="true">🛡️</span>Admin</button>
+            </div>
+          </div>
+
+          <p class="login-foot">
+            <button type="button" class="link-btn" id="guestBtn">Look around without signing in</button>
+            <span class="muted">Admin accounts are set up by TasteBox staff.</span>
+          </p>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Quick cart bar (appears after you add something) -->
+  <div class="mini-cart hidden" id="miniCart"></div>
+
+  <!-- Bottom navigation -->
+  <nav class="bottom-nav" id="bottomNav" aria-label="Main navigation"></nav>
+
+  <!-- Dialogs, sheets and the cart drawer are drawn here -->
+  <div id="modalRoot"></div>
+
+  <!-- Toast container -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <script src="/ui-enhance.js" defer></script>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

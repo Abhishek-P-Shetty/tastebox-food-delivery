@@ -1,0 +1,26 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "node",
+      "request": "launch",
+      "name": "Start TasteBox Server",
+      "skipFiles": ["<node_internals>/**"],
+      "program": "${workspaceFolder}/src/server.js",
+      "env": {
+        "PORT": "3000",
+        "NODE_ENV": "development"
+      },
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "node",
+      "request": "launch",
+      "name": "Run TasteBox Test Suite",
+      "skipFiles": ["<node_internals>/**"],
+      "runtimeArgs": ["--test"],
+      "args": ["tests/*.test.js"],
+      "console": "integratedTerminal"
+    }
+  ]
+}
