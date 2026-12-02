@@ -164,7 +164,7 @@ export async function placeOrder(db, user, payload) {
     const cartRows = await db.prepare(`
       SELECT c.item_id, c.quantity, c.notes,
              m.name, m.price, m.restaurant_id, m.is_available, m.stock_qty, m.allergens,
-             r.name AS restaurant_name, r.delivery_fee, r.min_order, r.is_open, r.approval_status
+             r.name AS restaurant_name, r.delivery_fee, r.is_open, r.approval_status
       FROM cart_items c
       JOIN menu_items m ON m.id = c.item_id
       JOIN restaurants r ON r.id = m.restaurant_id
@@ -243,13 +243,6 @@ export async function placeOrder(db, user, payload) {
 
     // Validate coupon explicitly if provided so invalid coupon never silently succeeds
     const subtotalCheck = cartRows.reduce((s, r) => s + r.price * r.quantity, 0);
-    if (subtotalCheck < first.min_order) {
-      throw new DomainError(
-        `Minimum order for ${first.restaurant_name} is $${Number(first.min_order).toFixed(2)}.`,
-        400,
-        'MIN_ORDER_NOT_MET'
-      );
-    }
 
     if (couponCode && couponCode.trim()) {
       const couponCheck = await validateCoupon(db, couponCode, subtotalCheck, first.delivery_fee, paymentMethod);

@@ -143,6 +143,9 @@ test('End-to-End Transactional Order, Coupons, Payment Verification, Idempotency
     });
     assert.equal(addCart.status, 200);
 
+    // A configured restaurant minimum must not prevent checkout.
+    await ctx.db.prepare('UPDATE restaurants SET min_order = ? WHERE id = ?').run(1000, item.restaurant_id);
+
     // Expired coupon must be rejected
     const expiredCoupon = await jsonReq(ctx.baseUrl, '/api/coupons/validate', {
       method: 'POST',
