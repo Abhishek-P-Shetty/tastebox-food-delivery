@@ -1696,7 +1696,7 @@ async function renderCartCheckoutView(main) {
           <button type="button" class="btn btn-secondary btn-sm" id="applyCouponBtn">Apply</button>
         </div>
         ${t.coupon_error
-          ? `<div class="alert-box alert-danger">${esc(t.coupon_error)} <button type="button" class="link-btn" id="removeCouponBtn">Remove offer</button></div>`
+          ? `<div class="alert-box alert-danger">${esc(localizeDollarText(t.coupon_error))} <button type="button" class="link-btn" id="removeCouponBtn">Remove offer</button></div>`
           : t.applied_coupon
           ? `<div class="alert-box alert-info">🎟️ <strong>${esc(t.applied_coupon)}</strong> applied. You save ${money(t.discount_amount)}. <button type="button" class="link-btn" id="removeCouponBtn">Remove</button></div>`
           : ''}
