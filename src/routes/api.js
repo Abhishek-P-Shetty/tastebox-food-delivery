@@ -521,7 +521,10 @@ export async function handleApiRequest(req, res, db, metrics) {
         INSERT INTO cart_items (user_id, item_id, quantity, notes, updated_at)
         VALUES (?, ?, ?, ?, datetime('now'))
         ON CONFLICT(user_id, item_id) DO UPDATE SET
-          quantity = MIN(20, cart_items.quantity + excluded.quantity),
+          quantity = CASE
+            WHEN cart_items.quantity + excluded.quantity > 20 THEN 20
+            ELSE cart_items.quantity + excluded.quantity
+          END,
           notes = CASE WHEN excluded.notes != '' THEN excluded.notes ELSE cart_items.notes END,
           updated_at = datetime('now')
       `).run(user.id, itemId, qty, notes);
