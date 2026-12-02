@@ -5,8 +5,8 @@ import { seedDatabase } from '../src/db/seed.js';
 import { createApp } from '../src/app.js';
 
 async function startTestServer() {
-  const db = openDatabase(':memory:');
-  seedDatabase(db);
+  const db = await openDatabase(':memory:');
+  await seedDatabase(db);
   const server = createApp(db);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const addr = server.address();
@@ -18,7 +18,7 @@ async function startTestServer() {
     baseUrl,
     async close() {
       await new Promise((resolve) => server.close(resolve));
-      db.close();
+      await db.close();
     }
   };
 }

@@ -1,7 +1,7 @@
 {
   "name": "tastebox-food-delivery",
   "version": "1.0.0",
-  "description": "TasteBox — Transparent, Allergen-Aware, Real-Time Food Ordering & Delivery Management System (Frontend + Backend)",
+  "description": "TasteBox — Transparent, Allergen-Aware Food Ordering & Delivery Management System",
   "main": "src/server.js",
   "type": "module",
   "scripts": {
@@ -16,10 +16,13 @@
   "keywords": [
     "food-delivery",
     "fullstack",
-    "sqlite",
+    "postgresql",
     "nodejs",
     "rbac",
     "ecommerce"
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
 }

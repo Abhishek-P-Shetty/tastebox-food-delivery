@@ -1,16 +1,16 @@
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { ALLOW_DEMO_DATA, checkProductionEnvironment, COOKIE_SECURE, IS_PRODUCTION } from './config.js';
+import fs from 'node:fs';
+import { loadEnvFile } from 'node:process';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+if (fs.existsSync('.env')) loadEnvFile();
+
+const { ALLOW_DEMO_DATA, checkProductionEnvironment, COOKIE_SECURE, IS_PRODUCTION } = await import('./config.js');
 const PORT = Number(process.env.PORT || 3000);
-const DB_PATH = process.env.DB_PATH || path.resolve(__dirname, '..', 'data', 'tastebox.db');
 
 // ---- Environment checks (fail fast in production) ----
-const { errors, warnings } = checkProductionEnvironment({ dbPath: DB_PATH, port: PORT });
+const { errors, warnings } = checkProductionEnvironment({ databaseUrl: process.env.DATABASE_URL, port: PORT });
 for (const w of warnings) console.warn(`[config warning] ${w}`);
 if (errors.length) {
-  console.error('\nTasteBox cannot start because the production configuration is unsafe:');
+  console.error('\nTasteBox cannot start because the configuration is incomplete or unsafe:');
   for (const e of errors) console.error(`  - ${e}`);
   console.error('\nSee .env.example. Generate a secret with:\n  node -e "console.log(require(\'crypto\').randomBytes(48).toString(\'base64url\'))"\n');
   process.exit(1);
@@ -22,16 +22,16 @@ const { seedDatabase } = await import('./db/seed.js');
 const { createApp } = await import('./app.js');
 const { bootstrapAdmin } = await import('./db/bootstrapAdmin.js');
 
-const db = openDatabase(DB_PATH);
+const db = await openDatabase();
 let seedResult = { seeded: false };
 let adminResult = null;
 if (ALLOW_DEMO_DATA) {
-  seedResult = seedDatabase(db);
+  seedResult = await seedDatabase(db);
 } else {
-  adminResult = bootstrapAdmin(db);
+  adminResult = await bootstrapAdmin(db);
   if (adminResult.error) {
     console.error(`Cannot start: ${adminResult.error}`);
-    db.close();
+    await db.close();
     process.exit(1);
   }
 }
@@ -42,7 +42,7 @@ server.listen(PORT, () => {
   console.log(`  TasteBox Food Delivery System is running!`);
   console.log(`  Mode: ${IS_PRODUCTION ? 'production' : 'development'}  |  Secure cookies: ${COOKIE_SECURE ? 'on' : 'off'}`);
   console.log(`  URL: http://localhost:${PORT}`);
-  console.log(`  Database: ${DB_PATH} (${seedResult.seeded ? 'newly seeded' : 'ready'})`);
+  console.log(`  Database: PostgreSQL (${seedResult.seeded ? 'newly seeded' : 'ready'})`);
   if (adminResult?.created) console.log(`  First admin account created: ${adminResult.email}`);
   if (ALLOW_DEMO_DATA) {
     console.log(`  Demo Logins (development only):`);
@@ -56,8 +56,10 @@ server.listen(PORT, () => {
 function shutdown() {
   console.log('\nShutting down TasteBox server cleanly...');
   server.close(() => {
-    db.close();
-    process.exit(0);
+    db.close().then(() => process.exit(0), (error) => {
+      console.error('Failed to close PostgreSQL pool cleanly:', error);
+      process.exit(1);
+    });
   });
   setTimeout(() => process.exit(1), 10_000).unref();
 }

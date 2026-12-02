@@ -63,12 +63,12 @@ export function evaluateTasteMatch(item, prefs) {
  */
 const PAYMENT_LABELS = { ONLINE_UPI: 'UPI', ONLINE_CARD: 'card', COD: 'cash on delivery' };
 
-export function validateCoupon(db, code, subtotal, baseDeliveryFee, paymentMethod = null) {
+export async function validateCoupon(db, code, subtotal, baseDeliveryFee, paymentMethod = null) {
   if (!code || !code.trim()) {
     return { valid: false, reason: 'Coupon code is required.' };
   }
   const normalized = code.trim().toUpperCase();
-  const coupon = db.prepare('SELECT * FROM coupons WHERE code = ?').get(normalized);
+  const coupon = await db.prepare('SELECT * FROM coupons WHERE code = ?').get(normalized);
 
   if (!coupon) {
     return { valid: false, reason: `Coupon "${normalized}" does not exist.` };
@@ -120,7 +120,7 @@ export function validateCoupon(db, code, subtotal, baseDeliveryFee, paymentMetho
 /**
  * Compute transparent price breakdown with zero hidden fees.
  */
-export function calculateOrderTotals(db, itemsWithPrices, baseDeliveryFee, couponCode = null, paymentMethod = null) {
+export async function calculateOrderTotals(db, itemsWithPrices, baseDeliveryFee, couponCode = null, paymentMethod = null) {
   const subtotal = roundMoney(
     itemsWithPrices.reduce((sum, line) => sum + Number(line.price) * Number(line.quantity), 0)
   );
@@ -131,7 +131,7 @@ export function calculateOrderTotals(db, itemsWithPrices, baseDeliveryFee, coupo
   let couponError = null;
 
   if (couponCode && couponCode.trim()) {
-    const check = validateCoupon(db, couponCode, subtotal, baseDeliveryFee, paymentMethod);
+    const check = await validateCoupon(db, couponCode, subtotal, baseDeliveryFee, paymentMethod);
     if (check.valid) {
       discountAmount = check.discount;
       deliveryFee = check.effectiveDeliveryFee;

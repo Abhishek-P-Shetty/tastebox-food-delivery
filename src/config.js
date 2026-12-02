@@ -97,9 +97,12 @@ export const SESSION_COOKIE_NAME = COOKIE_SECURE ? '__Host-tastebox_session' : '
 /**
  * Checks run once at startup. Returns { errors, warnings }; the caller decides to exit.
  */
-export function checkProductionEnvironment({ dbPath, port } = {}) {
+export function checkProductionEnvironment({ databaseUrl, port } = {}) {
   const errors = [];
   const warnings = [];
+  if (!databaseUrl) {
+    errors.push('DATABASE_URL is not set.');
+  }
   if (!IS_PRODUCTION) {
     if (!env.TASTEBOX_SECRET) {
       warnings.push('Using an auto-generated development session secret (data/.dev-session-secret).');
@@ -120,14 +123,6 @@ export function checkProductionEnvironment({ dbPath, port } = {}) {
   }
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     errors.push(`PORT is invalid (${env.PORT}).`);
-  }
-  if (dbPath && dbPath !== ':memory:') {
-    try {
-      fs.mkdirSync(path.dirname(dbPath), { recursive: true });
-      fs.accessSync(path.dirname(dbPath), fs.constants.W_OK);
-    } catch {
-      errors.push(`Database folder is not writable: ${path.dirname(dbPath)}`);
-    }
   }
   return { errors, warnings };
 }

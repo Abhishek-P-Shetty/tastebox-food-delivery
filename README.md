@@ -2,21 +2,24 @@
 
 A full-stack food ordering and restaurant management web application built from the uploaded UML Use-Case diagrams, engineered to overcome key real-world limitations of existing food delivery platforms.
 
-## Tech Stack (Zero External Dependencies — Instant VS Code Run)
-- **Backend**: Node.js (`>=22`, tested on v24.18.0) using built-in `node:http`, `node:sqlite` (WAL mode + foreign keys), `node:crypto`, and `node:test`.
+## Tech Stack
+- **Backend**: Node.js (`>=22`, tested on v24.18.0) using built-in `node:http`, `node:crypto`, and `node:test`, with the `pg` driver for PostgreSQL.
 - **Frontend**: Responsive HTML5 + CSS3 + ES Module JavaScript SPA (`public/`) with role-based workspaces for Customer, Restaurant Owner, and Admin.
-- **Database**: SQLite (`data/tastebox.db`, auto-created and seeded on first startup).
+- **Database**: PostgreSQL on Supabase. Apply [`supabase-schema.sql`](./supabase-schema.sql) once in the Supabase SQL Editor; demo data is seeded at startup in development.
 
 ## Quick Start in VS Code
-1. Open the extracted `tastebox-food-delivery` folder in **VS Code**.
-2. Press **F5** (uses `.vscode/launch.json` -> *Start TasteBox Server*), **OR** run in VS Code terminal:
+1. Create a Supabase project and run the complete [`supabase-schema.sql`](./supabase-schema.sql) script in its SQL Editor.
+2. Copy `.env.example` to `.env` and set `DATABASE_URL` to the Supabase Session pooler connection string. Keep the password private; never commit `.env`.
+3. Open the extracted `tastebox-food-delivery` folder in **VS Code**.
+4. Install dependencies, then run the server:
    ```bash
+   npm install
    node src/server.js
    ```
-3. Open **http://localhost:3000** in your browser.
-4. To run the automated test suite:
+5. Open **http://localhost:3000** in your browser.
+6. To run the automated test suite (uses an isolated in-memory SQLite database only for tests):
    ```bash
-   node --test tests/*.test.js
+   npm test
    ```
    *(Note: On Windows PowerShell, `node ...` works directly even if `npm.ps1` script execution is restricted; if using npm, use `npm.cmd start` or `npm.cmd test`.)*
 
@@ -54,13 +57,13 @@ A full-stack food ordering and restaurant management web application built from 
 ```
 tastebox-food-delivery/
 ├── .vscode/                  # VS Code launch, task, and editor configs
-├── data/                     # Auto-created SQLite database (tastebox.db)
 ├── public/                   # Frontend SPA (index.html, styles.css, app.js, currency.js)
+├── supabase-schema.sql       # PostgreSQL schema, indexes, and RLS settings
 ├── src/
 │   ├── app.js                # HTTP server factory + security headers + static serving
 │   ├── server.js             # Entry point & graceful shutdown
 │   ├── db/
-│   │   ├── database.js       # SQLite schema, WAL PRAGMAs, transaction helper
+│   │   ├── database.js       # PostgreSQL pool and transaction helper
 │   │   └── seed.js           # Demo users, restaurants, menus, coupons, orders
 │   ├── routes/
 │   │   └── api.js            # REST endpoints (register also saves the delivery address) with RBAC & audit logging
@@ -85,7 +88,9 @@ node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 
 **Cookies** – `HttpOnly`, `SameSite=Lax` (or `Strict` via `COOKIE_SAMESITE`), `Path=/`. In production they are also `Secure` and use the `__Host-` prefix, so browsers only send them over HTTPS.
 
-**Startup checks (production)** – strong secret, Secure cookies, valid `PORT`, writable database folder. Demo accounts are **disabled** in production; the first admin is created from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (12+ chars, upper + lower + digit). Set `ALLOW_DEMO_DATA=true` only for a classroom demo.
+**Startup checks (production)** – strong secret, Secure cookies, valid `PORT`, and `DATABASE_URL`. Demo accounts are **disabled** in production; the first admin is created from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (12+ chars, upper + lower + digit). Set `ALLOW_DEMO_DATA=true` only for a classroom demo.
+
+**Database access** – the schema enables Row Level Security without public policies. The Node server connects using the private `DATABASE_URL`; never expose the database password or place it in `public/`. Existing SQLite data is not automatically copied; export and migrate it separately before switching production traffic.
 
 **Other hardening** – HSTS in production, stricter CSP (`frame-ancestors 'none'`, `object-src 'none'`), Permissions-Policy, HTTP→HTTPS redirect and trusted client IPs only when `TRUST_PROXY=true`, safer path/cookie parsing.
 

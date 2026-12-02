@@ -4,8 +4,8 @@ import { hashPassword, isValidEmail } from '../utils/security.js';
  * Production without demo data: create the very first admin from ADMIN_EMAIL / ADMIN_PASSWORD
  * (only when the database has no admin yet). Returns { created, email } or { error }.
  */
-export function bootstrapAdmin(db) {
-  const hasAdmin = db.prepare("SELECT COUNT(*) AS c FROM users WHERE role = 'admin'").get().c > 0;
+export async function bootstrapAdmin(db) {
+  const hasAdmin = Number((await db.prepare("SELECT COUNT(*) AS c FROM users WHERE role = 'admin'").get()).c) > 0;
   if (hasAdmin) return { created: false };
 
   const email = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
@@ -17,7 +17,7 @@ export function bootstrapAdmin(db) {
   if (!strong) {
     return { error: 'ADMIN_PASSWORD must be at least 12 characters with upper-case, lower-case and a digit.' };
   }
-  db.prepare('INSERT INTO users (name, email, phone, password_hash, role, status) VALUES (?, ?, ?, ?, ?, ?)')
+  await db.prepare('INSERT INTO users (name, email, phone, password_hash, role, status) VALUES (?, ?, ?, ?, ?, ?)')
     .run('Administrator', email, '', hashPassword(password), 'admin', 'active');
   return { created: true, email };
 }

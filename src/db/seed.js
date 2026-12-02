@@ -1,13 +1,15 @@
 import path from 'node:path';
+import fs from 'node:fs';
+import { loadEnvFile } from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { openDatabase } from './database.js';
 import { hashPassword } from '../utils/security.js';
 
-export function seedDatabase(db) {
-  const existingUsers = db.prepare('SELECT COUNT(*) as count FROM users').get();
-  if (existingUsers.count > 0) {
-    const topUp = seedMoreMenuItems(db);
-    seedOffersAndReviews(db);
+export async function seedDatabase(db) {
+  const existingUsers = await db.prepare('SELECT COUNT(*) as count FROM users').get();
+  if (Number(existingUsers.count) > 0) {
+    const topUp = await seedMoreMenuItems(db);
+    await seedOffersAndReviews(db);
     return { seeded: false, extraItemsAdded: topUp.added };
   }
 
@@ -15,7 +17,7 @@ export function seedDatabase(db) {
     'INSERT INTO users (name, email, phone, password_hash, role, status) VALUES (?, ?, ?, ?, ?, ?)'
   );
 
-  const customerInfo = insertUser.run(
+  const customerInfo = await insertUser.run(
     'Aarav Sharma',
     'customer@tastebox.app',
     '+91-9876543210',
@@ -23,7 +25,7 @@ export function seedDatabase(db) {
     'customer',
     'active'
   );
-  const owner1Info = insertUser.run(
+  const owner1Info = await insertUser.run(
     'Chef Meera Kapoor',
     'owner@tastebox.app',
     '+91-9811122233',
@@ -31,7 +33,7 @@ export function seedDatabase(db) {
     'owner',
     'active'
   );
-  const owner2Info = insertUser.run(
+  const owner2Info = await insertUser.run(
     'Marco Rossi',
     'marco@tastebox.app',
     '+91-9822233344',
@@ -39,7 +41,7 @@ export function seedDatabase(db) {
     'owner',
     'active'
   );
-  const adminInfo = insertUser.run(
+  const adminInfo = await insertUser.run(
     'System Admin',
     'admin@tastebox.app',
     '+91-9900011122',
@@ -54,7 +56,7 @@ export function seedDatabase(db) {
   const adminId = Number(adminInfo.lastInsertRowid);
 
   // Customer taste & allergen preference
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO taste_preferences (user_id, spice_level, dietary_tags, allergens, favorite_cuisines, max_budget)
     VALUES (?, ?, ?, ?, ?, ?)
   `).run(
@@ -71,8 +73,8 @@ export function seedDatabase(db) {
     INSERT INTO addresses (user_id, label, street, city, postal_code, landmark, latitude, longitude, is_default)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
-  insertAddr.run(customerId, 'Home', '42 Indiranagar 100ft Rd', 'Bengaluru', '560038', 'Near Metro Pillar 64', 12.9784, 77.6408, 1);
-  insertAddr.run(customerId, 'Work', 'Tower B, Tech Park Outer Ring Rd', 'Bengaluru', '560103', 'Opposite EcoSpace', 12.9279, 77.6812, 0);
+  await insertAddr.run(customerId, 'Home', '42 Indiranagar 100ft Rd', 'Bengaluru', '560038', 'Near Metro Pillar 64', 12.9784, 77.6408, 1);
+  await insertAddr.run(customerId, 'Work', 'Tower B, Tech Park Outer Ring Rd', 'Bengaluru', '560103', 'Opposite EcoSpace', 12.9279, 77.6812, 0);
 
   // Restaurants (3 approved, 1 pending admin review)
   const insertRest = db.prepare(`
@@ -80,7 +82,7 @@ export function seedDatabase(db) {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
-  const r1 = Number(insertRest.run(
+  const r1 = Number((await insertRest.run(
     owner1Id,
     'Spice & Ember Kitchen',
     'Indian',
@@ -96,9 +98,9 @@ export function seedDatabase(db) {
     'approved',
     1,
     '🍛'
-  ).lastInsertRowid);
+  )).lastInsertRowid);
 
-  const r2 = Number(insertRest.run(
+  const r2 = Number((await insertRest.run(
     owner1Id,
     'GreenBowl NutriLab',
     'Mediterranean',
@@ -114,9 +116,9 @@ export function seedDatabase(db) {
     'approved',
     1,
     '🥗'
-  ).lastInsertRowid);
+  )).lastInsertRowid);
 
-  const r3 = Number(insertRest.run(
+  const r3 = Number((await insertRest.run(
     owner2Id,
     'Napoli Woodfire & Craft',
     'Italian',
@@ -132,9 +134,9 @@ export function seedDatabase(db) {
     'approved',
     1,
     '🍕'
-  ).lastInsertRowid);
+  )).lastInsertRowid);
 
-  const r4 = Number(insertRest.run(
+  const r4 = Number((await insertRest.run(
     owner2Id,
     'Tokyo Umami Express',
     'Japanese',
@@ -150,7 +152,7 @@ export function seedDatabase(db) {
     'pending',
     1,
     '🍜'
-  ).lastInsertRowid);
+  )).lastInsertRowid);
 
   const insertItem = db.prepare(`
     INSERT INTO menu_items (restaurant_id, name, description, category, price, spice_level, dietary_tags, allergens, calories, prep_mins, is_available, stock_qty, image_emoji)
@@ -158,41 +160,41 @@ export function seedDatabase(db) {
   `);
 
   // Spice & Ember Kitchen items
-  const i1 = Number(insertItem.run(r1, 'Smoked Paneer Tikka Bowl', 'Char-grilled cottage cheese with mint chutney and saffron rice.', 'Bowls', 10.50, 'spicy', JSON.stringify(['Veg', 'High-Protein', 'Gluten-Free']), JSON.stringify(['Dairy']), 540, 18, 1, 30, '🍲').lastInsertRowid);
-  insertItem.run(r1, 'Guntur Fiery Chicken Biryani', 'Slow-cooked aromatic basmati rice with roasted chilies and herbs.', 'Biryani', 12.90, 'extra_hot', JSON.stringify(['Halal', 'High-Protein', 'Gluten-Free']), JSON.stringify([]), 680, 22, 1, 25, '🍛');
-  insertItem.run(r1, 'Peanut Masala Crispy Okra', 'Crispy spiced bhindi tossed with roasted crushed peanuts.', 'Starters', 6.50, 'medium', JSON.stringify(['Veg', 'Vegan', 'Gluten-Free']), JSON.stringify(['Peanuts']), 310, 12, 1, 40, '🌶️');
-  insertItem.run(r1, 'Dal Tadka & Garlic Naan', 'Slow-simmered yellow lentils with double-roasted garlic flatbread.', 'Mains', 8.50, 'mild', JSON.stringify(['Veg']), JSON.stringify(['Dairy', 'Gluten']), 590, 15, 1, 35, '🫓');
+  const i1 = Number((await insertItem.run(r1, 'Smoked Paneer Tikka Bowl', 'Char-grilled cottage cheese with mint chutney and saffron rice.', 'Bowls', 10.50, 'spicy', JSON.stringify(['Veg', 'High-Protein', 'Gluten-Free']), JSON.stringify(['Dairy']), 540, 18, 1, 30, '🍲')).lastInsertRowid);
+  await insertItem.run(r1, 'Guntur Fiery Chicken Biryani', 'Slow-cooked aromatic basmati rice with roasted chilies and herbs.', 'Biryani', 12.90, 'extra_hot', JSON.stringify(['Halal', 'High-Protein', 'Gluten-Free']), JSON.stringify([]), 680, 22, 1, 25, '🍛');
+  await insertItem.run(r1, 'Peanut Masala Crispy Okra', 'Crispy spiced bhindi tossed with roasted crushed peanuts.', 'Starters', 6.50, 'medium', JSON.stringify(['Veg', 'Vegan', 'Gluten-Free']), JSON.stringify(['Peanuts']), 310, 12, 1, 40, '🌶️');
+  await insertItem.run(r1, 'Dal Tadka & Garlic Naan', 'Slow-simmered yellow lentils with double-roasted garlic flatbread.', 'Mains', 8.50, 'mild', JSON.stringify(['Veg']), JSON.stringify(['Dairy', 'Gluten']), 590, 15, 1, 35, '🫓');
 
   // GreenBowl NutriLab items
-  const i5 = Number(insertItem.run(r2, 'Harissa Chickpea Power Bowl', 'Roasted chickpeas, quinoa, avocado, cucumber, and lemon herb dressing.', 'Power Bowls', 9.90, 'spicy', JSON.stringify(['Veg', 'Vegan', 'High-Protein', 'Gluten-Free']), JSON.stringify([]), 460, 12, 1, 40, '🥗').lastInsertRowid);
-  insertItem.run(r2, 'Peri-Peri Grilled Chicken Salad', 'Lean spiced chicken breast with greens, olives, and tahini drizzle.', 'Salads', 11.50, 'spicy', JSON.stringify(['High-Protein', 'Keto', 'Gluten-Free', 'Halal']), JSON.stringify(['Sesame']), 410, 14, 1, 30, '🥙');
-  insertItem.run(r2, 'Thai Satay Tofu Bento', 'Grilled tofu with rich creamy peanut satay sauce and brown rice.', 'Bento', 10.20, 'medium', JSON.stringify(['Veg', 'Vegan', 'High-Protein']), JSON.stringify(['Peanuts', 'Soy']), 490, 15, 1, 20, '🍱');
-  insertItem.run(r2, 'Zero-Sugar Berry Chia Parfait', 'Cold-pressed almond milk chia pudding topped with fresh berries.', 'Desserts', 5.20, 'mild', JSON.stringify(['Veg', 'Vegan', 'Gluten-Free']), JSON.stringify(['Tree Nuts']), 220, 5, 1, 25, '🫐');
+  const i5 = Number((await insertItem.run(r2, 'Harissa Chickpea Power Bowl', 'Roasted chickpeas, quinoa, avocado, cucumber, and lemon herb dressing.', 'Power Bowls', 9.90, 'spicy', JSON.stringify(['Veg', 'Vegan', 'High-Protein', 'Gluten-Free']), JSON.stringify([]), 460, 12, 1, 40, '🥗')).lastInsertRowid);
+  await insertItem.run(r2, 'Peri-Peri Grilled Chicken Salad', 'Lean spiced chicken breast with greens, olives, and tahini drizzle.', 'Salads', 11.50, 'spicy', JSON.stringify(['High-Protein', 'Keto', 'Gluten-Free', 'Halal']), JSON.stringify(['Sesame']), 410, 14, 1, 30, '🥙');
+  await insertItem.run(r2, 'Thai Satay Tofu Bento', 'Grilled tofu with rich creamy peanut satay sauce and brown rice.', 'Bento', 10.20, 'medium', JSON.stringify(['Veg', 'Vegan', 'High-Protein']), JSON.stringify(['Peanuts', 'Soy']), 490, 15, 1, 20, '🍱');
+  await insertItem.run(r2, 'Zero-Sugar Berry Chia Parfait', 'Cold-pressed almond milk chia pudding topped with fresh berries.', 'Desserts', 5.20, 'mild', JSON.stringify(['Veg', 'Vegan', 'Gluten-Free']), JSON.stringify(['Tree Nuts']), 220, 5, 1, 25, '🫐');
 
   // Napoli Woodfire & Craft items
-  insertItem.run(r3, 'Diavola Spicy Sourdough Pizza', 'Woodfired pizza with crushed chilies, mozzarella, and basil.', 'Pizza', 13.50, 'spicy', JSON.stringify(['Veg']), JSON.stringify(['Dairy', 'Gluten']), 760, 20, 1, 20, '🍕');
-  insertItem.run(r3, 'Truffle Mushroom Risotto', 'Creamy Arborio rice with wild mushrooms and aged parmesan.', 'Pasta & Risotto', 14.00, 'mild', JSON.stringify(['Veg', 'Gluten-Free']), JSON.stringify(['Dairy']), 640, 22, 1, 15, '🍄');
-  insertItem.run(r3, 'Garlic Herb Focaccia', 'Warm olive oil rosemary sourdough bread.', 'Sides', 4.90, 'mild', JSON.stringify(['Veg', 'Vegan']), JSON.stringify(['Gluten']), 320, 10, 1, 30, '🥖');
+  await insertItem.run(r3, 'Diavola Spicy Sourdough Pizza', 'Woodfired pizza with crushed chilies, mozzarella, and basil.', 'Pizza', 13.50, 'spicy', JSON.stringify(['Veg']), JSON.stringify(['Dairy', 'Gluten']), 760, 20, 1, 20, '🍕');
+  await insertItem.run(r3, 'Truffle Mushroom Risotto', 'Creamy Arborio rice with wild mushrooms and aged parmesan.', 'Pasta & Risotto', 14.00, 'mild', JSON.stringify(['Veg', 'Gluten-Free']), JSON.stringify(['Dairy']), 640, 22, 1, 15, '🍄');
+  await insertItem.run(r3, 'Garlic Herb Focaccia', 'Warm olive oil rosemary sourdough bread.', 'Sides', 4.90, 'mild', JSON.stringify(['Veg', 'Vegan']), JSON.stringify(['Gluten']), 320, 10, 1, 30, '🥖');
 
   // Pending restaurant item
-  insertItem.run(r4, 'Spicy Miso Ramen', 'Rich miso broth with handmade noodles and soft egg.', 'Ramen', 12.00, 'spicy', JSON.stringify(['High-Protein']), JSON.stringify(['Soy', 'Gluten']), 580, 18, 1, 20, '🍜');
+  await insertItem.run(r4, 'Spicy Miso Ramen', 'Rich miso broth with handmade noodles and soft egg.', 'Ramen', 12.00, 'spicy', JSON.stringify(['High-Protein']), JSON.stringify(['Soy', 'Gluten']), 580, 18, 1, 20, '🍜');
 
   // Wishlist starter item
-  db.prepare('INSERT INTO wishlist (user_id, item_id) VALUES (?, ?)').run(customerId, i5);
+  await db.prepare('INSERT INTO wishlist (user_id, item_id) VALUES (?, ?)').run(customerId, i5);
 
   // Coupons (including 1 expired coupon for validation tests)
   const insertCoupon = db.prepare(`
     INSERT INTO coupons (code, description, discount_type, discount_value, min_order, max_discount, is_active, expires_at, usage_limit, used_count)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
-  insertCoupon.run('WELCOME50', '50% off up to $8 on orders above $10', 'percent', 50, 10, 8, 1, '2027-12-31', 500, 1);
-  insertCoupon.run('TASTE20', '20% off up to $5 on orders above $8', 'percent', 20, 8, 5, 1, '2027-12-31', 1000, 0);
-  insertCoupon.run('FLAT4', 'Flat $4 off on orders $12+', 'flat', 4, 12, 4, 1, '2027-12-31', 500, 0);
-  insertCoupon.run('FREEDEL', 'Free delivery on any order $6+', 'free_delivery', 0, 6, 10, 1, '2027-12-31', 1000, 0);
-  insertCoupon.run('EXPIRED10', 'Legacy expired promo code', 'flat', 10, 5, 10, 1, '2023-01-01', 100, 0);
+  await insertCoupon.run('WELCOME50', '50% off up to $8 on orders above $10', 'percent', 50, 10, 8, 1, '2027-12-31', 500, 1);
+  await insertCoupon.run('TASTE20', '20% off up to $5 on orders above $8', 'percent', 20, 8, 5, 1, '2027-12-31', 1000, 0);
+  await insertCoupon.run('FLAT4', 'Flat $4 off on orders $12+', 'flat', 4, 12, 4, 1, '2027-12-31', 500, 0);
+  await insertCoupon.run('FREEDEL', 'Free delivery on any order $6+', 'free_delivery', 0, 6, 10, 1, '2027-12-31', 1000, 0);
+  await insertCoupon.run('EXPIRED10', 'Legacy expired promo code', 'flat', 10, 5, 10, 1, '2023-01-01', 100, 0);
 
   // Seed one active order and one delivered order for realistic initial history
-  const ord1 = Number(db.prepare(`
+  const ord1 = Number((await db.prepare(`
     INSERT INTO orders (order_number, customer_id, restaurant_id, address_snapshot, delivery_mode, subtotal, delivery_fee, tax_amount, discount_amount, total_amount, platform_fee_transparent, coupon_code, status, customer_notes, allergen_alert, customer_confirmed_receipt)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
@@ -212,14 +214,14 @@ export function seedDatabase(db) {
     'Extra lemon wedge please',
     'Customer Allergies: Peanuts',
     0
-  ).lastInsertRowid);
+  )).lastInsertRowid);
 
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO order_items (order_id, item_id, item_name, unit_price, quantity, line_total, allergens_snapshot)
     VALUES (?, ?, ?, ?, ?, ?, ?)
   `).run(ord1, i5, 'Harissa Chickpea Power Bowl', 9.90, 1, 9.90, JSON.stringify([]));
 
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO payments (order_id, user_id, method, amount, status, transaction_ref, verified_at)
     VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
   `).run(ord1, customerId, 'ONLINE_UPI', 11.40, 'VERIFIED', 'UPI-TXN-884120');
@@ -228,13 +230,13 @@ export function seedDatabase(db) {
     INSERT INTO order_status_history (order_id, status, actor_id, actor_role, note)
     VALUES (?, ?, ?, ?, ?)
   `);
-  hist.run(ord1, 'PLACED', customerId, 'customer', 'Order placed via UPI');
-  hist.run(ord1, 'CONFIRMED', owner1Id, 'owner', 'Kitchen accepted order (allergen note reviewed)');
-  hist.run(ord1, 'PREPARING', owner1Id, 'owner', 'Fresh bowl preparation started');
-  hist.run(ord1, 'OUT_FOR_DELIVERY', owner1Id, 'owner', 'Dispatched with rider #14');
+  await hist.run(ord1, 'PLACED', customerId, 'customer', 'Order placed via UPI');
+  await hist.run(ord1, 'CONFIRMED', owner1Id, 'owner', 'Kitchen accepted order (allergen note reviewed)');
+  await hist.run(ord1, 'PREPARING', owner1Id, 'owner', 'Fresh bowl preparation started');
+  await hist.run(ord1, 'OUT_FOR_DELIVERY', owner1Id, 'owner', 'Dispatched with rider #14');
 
   // Seed one historical delivered order
-  const ord2 = Number(db.prepare(`
+  const ord2 = Number((await db.prepare(`
     INSERT INTO orders (order_number, customer_id, restaurant_id, address_snapshot, delivery_mode, subtotal, delivery_fee, tax_amount, discount_amount, total_amount, platform_fee_transparent, coupon_code, status, customer_notes, allergen_alert, customer_confirmed_receipt, rating_given, review_text)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
@@ -256,28 +258,28 @@ export function seedDatabase(db) {
     1,
     5,
     'Hot, fresh, zero hidden fees!'
-  ).lastInsertRowid);
+  )).lastInsertRowid);
 
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO order_items (order_id, item_id, item_name, unit_price, quantity, line_total, allergens_snapshot)
     VALUES (?, ?, ?, ?, ?, ?, ?)
   `).run(ord2, i1, 'Smoked Paneer Tikka Bowl', 10.50, 2, 21.00, JSON.stringify(['Dairy']));
 
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO payments (order_id, user_id, method, amount, status, transaction_ref, coupon_code, verified_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
   `).run(ord2, customerId, 'ONLINE_CARD', 18.55, 'VERIFIED', 'CARD-TXN-771004', 'WELCOME50');
 
-  hist.run(ord2, 'PLACED', customerId, 'customer', 'Order placed via Card');
-  hist.run(ord2, 'DELIVERED', customerId, 'customer', 'Customer confirmed food received');
+  await hist.run(ord2, 'PLACED', customerId, 'customer', 'Order placed via Card');
+  await hist.run(ord2, 'DELIVERED', customerId, 'customer', 'Customer confirmed food received');
 
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO audit_logs (user_id, action, resource, details, ip_address)
     VALUES (?, ?, ?, ?, ?)
   `).run(adminId, 'SYSTEM_SEED', 'database', 'Initial TasteBox catalog and demo accounts seeded', '127.0.0.1');
 
-  const topUp = seedMoreMenuItems(db);
-  seedOffersAndReviews(db);
+  const topUp = await seedMoreMenuItems(db);
+  await seedOffersAndReviews(db);
   return { seeded: true, extraItemsAdded: topUp.added, customerId, owner1Id, owner2Id, adminId };
 }
 
@@ -285,7 +287,7 @@ export function seedDatabase(db) {
  * Idempotent catalog top-up: adds extra dishes to the approved demo restaurants.
  * Safe to run on an existing database (skips dishes that already exist by name).
  */
-export function seedMoreMenuItems(db) {
+export async function seedMoreMenuItems(db) {
   const find = db.prepare('SELECT id FROM restaurants WHERE name = ?');
   const exists = db.prepare('SELECT 1 FROM menu_items WHERE restaurant_id = ? AND name = ?');
   const insert = db.prepare(`
@@ -335,8 +337,8 @@ export function seedMoreMenuItems(db) {
   );
 
   // New restaurants, so the app has more to browse
-  const owner1 = db.prepare('SELECT id FROM users WHERE email = ?').get('owner@tastebox.app');
-  const owner2 = db.prepare('SELECT id FROM users WHERE email = ?').get('marco@tastebox.app');
+  const owner1 = await db.prepare('SELECT id FROM users WHERE email = ?').get('owner@tastebox.app');
+  const owner2 = await db.prepare('SELECT id FROM users WHERE email = ?').get('marco@tastebox.app');
   const insertRest = db.prepare(`
     INSERT INTO restaurants (owner_id, name, cuisine, description, address, city, prep_time_mins, delivery_fee, min_order, rating, hygiene_score, is_open, approval_status, menu_parity_verified, image_emoji)
     VALUES (?, ?, ?, ?, ?, 'Bengaluru', ?, ?, ?, ?, ?, 1, 'approved', 1, ?)
@@ -348,7 +350,7 @@ export function seedMoreMenuItems(db) {
     [owner1?.id, 'Sweet Tooth Studio', 'Desserts', 'Small-batch cakes, brownies and ice creams, baked every morning.', '9 Whitefield Main Road', 12, 1.0, 4, 4.8, 98, '🍰']
   ];
   for (const r of newRestaurants) {
-    if (r[0] && !find.get(r[1])) insertRest.run(...r);
+    if (r[0] && !(await find.get(r[1]))) await insertRest.run(...r);
   }
 
   Object.assign(catalog, {
@@ -393,11 +395,11 @@ export function seedMoreMenuItems(db) {
 
   let added = 0;
   for (const [restName, dishes] of Object.entries(catalog)) {
-    const rest = find.get(restName);
+    const rest = await find.get(restName);
     if (!rest) continue;
     for (const d of dishes) {
-      if (exists.get(rest.id, d[0])) continue;
-      insert.run(rest.id, d[0], d[1], d[2], d[3], d[4], JSON.stringify(d[5]), JSON.stringify(d[6]), d[7], d[8], d[9], d[10]);
+      if (await exists.get(rest.id, d[0])) continue;
+      await insert.run(rest.id, d[0], d[1], d[2], d[3], d[4], JSON.stringify(d[5]), JSON.stringify(d[6]), d[7], d[8], d[9], d[10]);
       added += 1;
     }
   }
@@ -407,18 +409,18 @@ export function seedMoreMenuItems(db) {
 /**
  * Idempotent: payment offers and sample reviews for the demo data.
  */
-export function seedOffersAndReviews(db) {
+export async function seedOffersAndReviews(db) {
   // Offers that only work with one payment method
   const insertCoupon = db.prepare(`
     INSERT OR IGNORE INTO coupons (code, description, discount_type, discount_value, min_order, max_discount, is_active, expires_at, usage_limit, used_count, payment_method)
     VALUES (?, ?, ?, ?, ?, ?, 1, '2027-12-31', 2000, 0, ?)
   `);
-  insertCoupon.run('UPI10', '10% off up to $3 when you pay with UPI', 'percent', 10, 8, 3, 'ONLINE_UPI');
-  insertCoupon.run('CARD15', '15% off up to $6 on card payments above $15', 'percent', 15, 15, 6, 'ONLINE_CARD');
-  insertCoupon.run('CASH2', 'Flat $2 off when you pay cash on delivery ($10+)', 'flat', 2, 10, 2, 'COD');
+  await insertCoupon.run('UPI10', '10% off up to $3 when you pay with UPI', 'percent', 10, 8, 3, 'ONLINE_UPI');
+  await insertCoupon.run('CARD15', '15% off up to $6 on card payments above $15', 'percent', 15, 15, 6, 'ONLINE_CARD');
+  await insertCoupon.run('CASH2', 'Flat $2 off when you pay cash on delivery ($10+)', 'flat', 2, 10, 2, 'COD');
 
   // Ratings already given on orders become reviews
-  const rated = db.prepare(`
+  const rated = await db.prepare(`
     SELECT o.id, o.restaurant_id, o.customer_id, o.rating_given, o.review_text, u.name
     FROM orders o JOIN users u ON u.id = o.customer_id
     WHERE o.rating_given IS NOT NULL AND NOT EXISTS (SELECT 1 FROM reviews v WHERE v.order_id = o.id)
@@ -428,7 +430,7 @@ export function seedOffersAndReviews(db) {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `);
   for (const o of rated) {
-    insertReview.run(o.restaurant_id, o.customer_id, o.id, o.name, o.rating_given, o.review_text || '', '', null);
+    await insertReview.run(o.restaurant_id, o.customer_id, o.id, o.name, o.rating_given, o.review_text || '', '', null);
   }
 
   // Sample reviews from other diners, so the review screens are not empty in a demo
@@ -465,15 +467,15 @@ export function seedOffersAndReviews(db) {
   const findRest = db.prepare('SELECT id FROM restaurants WHERE name = ?');
   const hasSamples = db.prepare('SELECT COUNT(*) AS n FROM reviews WHERE restaurant_id = ? AND customer_id IS NULL');
   for (const [name, list] of Object.entries(samples)) {
-    const rest = findRest.get(name);
-    if (!rest || hasSamples.get(rest.id).n > 0) continue;
+    const rest = await findRest.get(name);
+    if (!rest || Number((await hasSamples.get(rest.id)).n) > 0) continue;
     for (const [who, stars, text, reply] of list) {
-      insertReview.run(rest.id, null, null, who, stars, text, reply, reply ? new Date().toISOString().slice(0, 19).replace('T', ' ') : null);
+      await insertReview.run(rest.id, null, null, who, stars, text, reply, reply ? new Date().toISOString().slice(0, 19).replace('T', ' ') : null);
     }
   }
 
   // Keep each restaurant's displayed rating in line with its reviews
-  db.exec(`
+  await db.exec(`
     UPDATE restaurants
     SET rating = ROUND((SELECT AVG(rating) FROM reviews v WHERE v.restaurant_id = restaurants.id), 1)
     WHERE EXISTS (SELECT 1 FROM reviews v WHERE v.restaurant_id = restaurants.id)
@@ -483,9 +485,9 @@ export function seedOffersAndReviews(db) {
 // Allow running directly via `node src/db/seed.js`
 const currentFile = fileURLToPath(import.meta.url);
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(currentFile)) {
-  const dbPath = path.resolve(process.cwd(), 'data', 'tastebox.db');
-  const db = openDatabase(dbPath);
-  const res = seedDatabase(db);
+  if (fs.existsSync('.env')) loadEnvFile();
+  const db = await openDatabase();
+  const res = await seedDatabase(db);
   console.log('Seed result:', res);
-  db.close();
+  await db.close();
 }

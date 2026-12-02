@@ -1,267 +1,168 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { readFileSync } from 'node:fs';
+import pg from 'pg';
 
-/**
- * Initialize SQLite database with strict integrity PRAGMAs and full schema.
- */
-export function openDatabase(dbPath) {
-  const dir = path.dirname(dbPath);
-  if (dbPath !== ':memory:' && !fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+const { Pool } = pg;
+const transactionClient = new AsyncLocalStorage();
+const tablesWithSerialIds = new Set([
+  'users',
+  'addresses',
+  'restaurants',
+  'menu_items',
+  'wishlist',
+  'cart_items',
+  'orders',
+  'order_items',
+  'payments',
+  'order_status_history',
+  'audit_logs',
+  'reviews'
+]);
+
+export function prepareSql(sql) {
+  let query = sql.replace(/\bdatetime\(\s*'now'\s*\)/gi, 'tb_now()');
+  query = query.replace(/\bINSERT\s+OR\s+IGNORE\s+INTO\b/i, 'INSERT INTO');
+
+  let index = 0;
+  let inSingleQuote = false;
+  let inDoubleQuote = false;
+  let converted = '';
+  for (let i = 0; i < query.length; i += 1) {
+    const char = query[i];
+    if (char === "'" && !inDoubleQuote) {
+      if (inSingleQuote && query[i + 1] === "'") {
+        converted += "''";
+        i += 1;
+        continue;
+      }
+      inSingleQuote = !inSingleQuote;
+    } else if (char === '"' && !inSingleQuote) {
+      inDoubleQuote = !inDoubleQuote;
+    }
+
+    if (char === '?' && !inSingleQuote && !inDoubleQuote) {
+      index += 1;
+      converted += `$${index}`;
+    } else {
+      converted += char;
+    }
   }
 
-  const db = new DatabaseSync(dbPath);
-  db.exec(`
-    PRAGMA foreign_keys = ON;
-    PRAGMA journal_mode = WAL;
-    PRAGMA busy_timeout = 5000;
-  `);
+  if (/\bINSERT\s+INTO\b/i.test(converted) && !/\bON\s+CONFLICT\b/i.test(converted)) {
+    const table = converted.match(/\bINSERT\s+INTO\s+([a-z_][a-z0-9_]*)/i)?.[1]?.toLowerCase();
+    if (table && tablesWithSerialIds.has(table) && !/\bRETURNING\b/i.test(converted)) {
+      converted = `${converted.trim().replace(/;$/, '')} RETURNING id`;
+    }
+  }
 
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS users (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT NOT NULL,
-      email TEXT NOT NULL UNIQUE,
-      phone TEXT DEFAULT '',
-      password_hash TEXT NOT NULL,
-      role TEXT NOT NULL CHECK (role IN ('customer', 'owner', 'admin')),
-      status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended')),
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
+  if (/\bINSERT\s+INTO\s+coupons\b/i.test(converted) && /\bVALUES\b/i.test(converted)) {
+    converted = converted.replace(/;\s*$/, '').replace(/\s*$/, ' ON CONFLICT DO NOTHING');
+  }
 
-    CREATE TABLE IF NOT EXISTS taste_preferences (
-      user_id INTEGER PRIMARY KEY,
-      spice_level TEXT NOT NULL DEFAULT 'medium' CHECK (spice_level IN ('mild', 'medium', 'spicy', 'extra_hot')),
-      dietary_tags TEXT NOT NULL DEFAULT '[]',
-      allergens TEXT NOT NULL DEFAULT '[]',
-      favorite_cuisines TEXT NOT NULL DEFAULT '[]',
-      max_budget REAL NOT NULL DEFAULT 50.0,
-      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-    );
+  return converted;
+}
 
-    CREATE TABLE IF NOT EXISTS addresses (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id INTEGER NOT NULL,
-      label TEXT NOT NULL DEFAULT 'Home',
-      street TEXT NOT NULL,
-      city TEXT NOT NULL,
-      postal_code TEXT NOT NULL DEFAULT '',
-      landmark TEXT DEFAULT '',
-      latitude REAL,
-      longitude REAL,
-      is_default INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-    );
+/**
+ * Open a PostgreSQL connection pool. Tables are provisioned by supabase-schema.sql.
+ */
+export async function openDatabase(connectionString = process.env.DATABASE_URL) {
+  if (connectionString === ':memory:') {
+    const { openTestDatabase } = await import('./sqliteTestDatabase.js');
+    return openTestDatabase();
+  }
 
-    CREATE TABLE IF NOT EXISTS restaurants (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      owner_id INTEGER NOT NULL,
-      name TEXT NOT NULL,
-      cuisine TEXT NOT NULL,
-      description TEXT DEFAULT '',
-      address TEXT NOT NULL,
-      city TEXT NOT NULL,
-      prep_time_mins INTEGER NOT NULL DEFAULT 25,
-      delivery_fee REAL NOT NULL DEFAULT 2.50,
-      min_order REAL NOT NULL DEFAULT 5.00,
-      rating REAL NOT NULL DEFAULT 4.6,
-      hygiene_score INTEGER NOT NULL DEFAULT 95,
-      is_open INTEGER NOT NULL DEFAULT 1,
-      approval_status TEXT NOT NULL DEFAULT 'pending' CHECK (approval_status IN ('pending', 'approved', 'suspended')),
-      menu_parity_verified INTEGER NOT NULL DEFAULT 1,
-      image_emoji TEXT DEFAULT '🍽️',
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
-    );
+  if (!connectionString) {
+    throw new Error('DATABASE_URL is required to connect to PostgreSQL.');
+  }
 
-    CREATE TABLE IF NOT EXISTS menu_items (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      restaurant_id INTEGER NOT NULL,
-      name TEXT NOT NULL,
-      description TEXT DEFAULT '',
-      category TEXT NOT NULL DEFAULT 'Mains',
-      price REAL NOT NULL CHECK (price > 0),
-      spice_level TEXT NOT NULL DEFAULT 'medium' CHECK (spice_level IN ('mild', 'medium', 'spicy', 'extra_hot')),
-      dietary_tags TEXT NOT NULL DEFAULT '[]',
-      allergens TEXT NOT NULL DEFAULT '[]',
-      calories INTEGER NOT NULL DEFAULT 450,
-      prep_mins INTEGER NOT NULL DEFAULT 15,
-      is_available INTEGER NOT NULL DEFAULT 1,
-      stock_qty INTEGER NOT NULL DEFAULT 50 CHECK (stock_qty >= 0),
-      image_emoji TEXT DEFAULT '🍲',
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
-    );
+  const databaseUrl = new URL(connectionString);
+  for (const parameter of ['ssl', 'sslcert', 'sslkey', 'sslmode', 'sslrootcert']) {
+    databaseUrl.searchParams.delete(parameter);
+  }
 
-    CREATE TABLE IF NOT EXISTS wishlist (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id INTEGER NOT NULL,
-      item_id INTEGER NOT NULL,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      UNIQUE (user_id, item_id),
-      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-      FOREIGN KEY (item_id) REFERENCES menu_items(id) ON DELETE CASCADE
-    );
+  const pool = new Pool({
+    connectionString: databaseUrl.toString(),
+    ssl: {
+      ca: readFileSync(new URL('./supabase-prod-ca-2021.crt', import.meta.url), 'utf8'),
+      rejectUnauthorized: true
+    },
+    max: 10,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 10_000
+  });
+  pool.on('error', (error) => {
+    console.error('Unexpected error from an idle PostgreSQL client:', error);
+  });
 
-    CREATE TABLE IF NOT EXISTS cart_items (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id INTEGER NOT NULL,
-      item_id INTEGER NOT NULL,
-      quantity INTEGER NOT NULL CHECK (quantity > 0),
-      notes TEXT DEFAULT '',
-      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-      UNIQUE (user_id, item_id),
-      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-      FOREIGN KEY (item_id) REFERENCES menu_items(id) ON DELETE CASCADE
-    );
+  const db = {
+    prepare(sql) {
+      const prepared = prepareSql(sql);
+      return {
+        async get(...params) {
+          const result = await (transactionClient.getStore() || pool).query(prepared, params);
+          return result.rows[0];
+        },
+        async all(...params) {
+          const result = await (transactionClient.getStore() || pool).query(prepared, params);
+          return result.rows;
+        },
+        async run(...params) {
+          const result = await (transactionClient.getStore() || pool).query(prepared, params);
+          return {
+            changes: result.rowCount,
+            lastInsertRowid: result.rows[0]?.id
+          };
+        }
+      };
+    },
+    async exec(sql) {
+      return (transactionClient.getStore() || pool).query(prepareSql(sql));
+    },
+    async close() {
+      await pool.end();
+    },
+    async transaction(fn) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const result = await transactionClient.run(client, fn);
+        await client.query('COMMIT');
+        return result;
+      } catch (error) {
+        try {
+          await client.query('ROLLBACK');
+        } catch (rollbackError) {
+          console.error('Failed to roll back PostgreSQL transaction:', rollbackError);
+        }
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+    async checkConnection() {
+      await pool.query('SELECT 1');
+      return true;
+    }
+  };
 
-    CREATE TABLE IF NOT EXISTS coupons (
-      code TEXT PRIMARY KEY,
-      description TEXT NOT NULL,
-      discount_type TEXT NOT NULL CHECK (discount_type IN ('percent', 'flat', 'free_delivery')),
-      discount_value REAL NOT NULL DEFAULT 0,
-      min_order REAL NOT NULL DEFAULT 0,
-      max_discount REAL NOT NULL DEFAULT 100,
-      is_active INTEGER NOT NULL DEFAULT 1,
-      expires_at TEXT NOT NULL,
-      usage_limit INTEGER NOT NULL DEFAULT 1000,
-      used_count INTEGER NOT NULL DEFAULT 0
-    );
-
-    CREATE TABLE IF NOT EXISTS orders (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      order_number TEXT NOT NULL UNIQUE,
-      customer_id INTEGER NOT NULL,
-      restaurant_id INTEGER NOT NULL,
-      address_snapshot TEXT NOT NULL,
-      delivery_mode TEXT NOT NULL DEFAULT 'SAVED' CHECK (delivery_mode IN ('SAVED', 'CURRENT_GPS', 'MANUAL')),
-      subtotal REAL NOT NULL,
-      delivery_fee REAL NOT NULL,
-      tax_amount REAL NOT NULL,
-      discount_amount REAL NOT NULL DEFAULT 0,
-      total_amount REAL NOT NULL,
-      platform_fee_transparent REAL NOT NULL DEFAULT 0,
-      coupon_code TEXT,
-      status TEXT NOT NULL DEFAULT 'PLACED' CHECK (status IN ('PLACED', 'CONFIRMED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED', 'REJECTED')),
-      customer_notes TEXT DEFAULT '',
-      allergen_alert TEXT DEFAULT '',
-      rejection_reason TEXT DEFAULT '',
-      customer_confirmed_receipt INTEGER NOT NULL DEFAULT 0,
-      rating_given INTEGER,
-      review_text TEXT DEFAULT '',
-      idempotency_key TEXT UNIQUE,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-      FOREIGN KEY (customer_id) REFERENCES users(id),
-      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id)
-    );
-
-    CREATE TABLE IF NOT EXISTS order_items (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      order_id INTEGER NOT NULL,
-      item_id INTEGER NOT NULL,
-      item_name TEXT NOT NULL,
-      unit_price REAL NOT NULL,
-      quantity INTEGER NOT NULL,
-      line_total REAL NOT NULL,
-      allergens_snapshot TEXT NOT NULL DEFAULT '[]',
-      FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
-    );
-
-    CREATE TABLE IF NOT EXISTS payments (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      order_id INTEGER NOT NULL UNIQUE,
-      user_id INTEGER NOT NULL,
-      method TEXT NOT NULL CHECK (method IN ('ONLINE_UPI', 'ONLINE_CARD', 'COD')),
-      amount REAL NOT NULL,
-      status TEXT NOT NULL CHECK (status IN ('PENDING', 'VERIFIED', 'FAILED', 'REFUNDED')),
-      transaction_ref TEXT NOT NULL,
-      coupon_code TEXT,
-      verified_at TEXT,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
-      FOREIGN KEY (user_id) REFERENCES users(id)
-    );
-
-    CREATE TABLE IF NOT EXISTS order_status_history (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      order_id INTEGER NOT NULL,
-      status TEXT NOT NULL,
-      actor_id INTEGER,
-      actor_role TEXT NOT NULL,
-      note TEXT DEFAULT '',
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
-    );
-
-    CREATE TABLE IF NOT EXISTS audit_logs (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id INTEGER,
-      action TEXT NOT NULL,
-      resource TEXT NOT NULL,
-      details TEXT DEFAULT '',
-      ip_address TEXT DEFAULT '',
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-
-    CREATE INDEX IF NOT EXISTS idx_menu_restaurant ON menu_items(restaurant_id);
-    CREATE INDEX IF NOT EXISTS idx_orders_customer ON orders(customer_id);
-    CREATE INDEX IF NOT EXISTS idx_orders_restaurant ON orders(restaurant_id);
-    CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
-
-    CREATE TABLE IF NOT EXISTS reviews (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      restaurant_id INTEGER NOT NULL,
-      customer_id INTEGER,
-      order_id INTEGER UNIQUE,
-      reviewer_name TEXT NOT NULL,
-      rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
-      comment TEXT NOT NULL DEFAULT '',
-      owner_reply TEXT NOT NULL DEFAULT '',
-      replied_at TEXT,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE,
-      FOREIGN KEY (customer_id) REFERENCES users(id) ON DELETE SET NULL,
-      FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE SET NULL
-    );
-    CREATE INDEX IF NOT EXISTS idx_reviews_restaurant ON reviews(restaurant_id);
-  `);
-
-  // Upgrades for databases created by an earlier version of TasteBox
-  ensureColumn(db, 'menu_items', 'image_url', "TEXT NOT NULL DEFAULT ''");
-  ensureColumn(db, 'coupons', 'payment_method', 'TEXT DEFAULT NULL');
+  try {
+    await db.checkConnection();
+  } catch (error) {
+    await pool.end();
+    throw error;
+  }
 
   return db;
 }
 
-function ensureColumn(db, table, column, definition) {
-  const exists = db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column);
-  if (!exists) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
-}
-
-export function safeJsonParse(str, fallback = []) {
+export function safeJsonParse(value, fallback = []) {
   try {
-    return JSON.parse(str);
+    return JSON.parse(value);
   } catch {
     return fallback;
   }
 }
 
 export function runInTransaction(db, fn) {
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const result = fn();
-    db.exec('COMMIT');
-    return result;
-  } catch (err) {
-    try {
-      db.exec('ROLLBACK');
-    } catch {
-      // Ignore rollback error if transaction already closed
-    }
-    throw err;
-  }
+  return db.transaction(fn);
 }

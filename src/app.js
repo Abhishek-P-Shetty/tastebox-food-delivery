@@ -36,7 +36,7 @@ function applySecurityHeaders(res) {
 }
 
 /**
- * Create an HTTP server instance wired to the provided SQLite DatabaseSync.
+ * Create an HTTP server instance wired to the provided PostgreSQL database adapter.
  */
 export function createApp(db) {
   const metrics = {
