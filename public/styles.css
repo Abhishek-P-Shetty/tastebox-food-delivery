@@ -1572,54 +1572,6 @@ body.auth-open {
   outline-offset: 2px;
 }
 
-.demo-block {
-  margin-top: 18px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-}
-
-.demo-title {
-  margin: 0 0 10px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-muted);
-}
-
-.login-card .demo-buttons {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-
-.demo-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  min-height: 64px;
-  padding: 8px 6px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface-alt);
-  color: var(--text);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
-}
-
-.demo-btn span {
-  font-size: 22px;
-  line-height: 1.2;
-}
-
-.demo-btn:hover {
-  border-color: var(--primary);
-  background: var(--primary-soft);
-}
-
 .login-foot {
   margin: 14px 0 0;
   display: flex;
@@ -1729,16 +1681,6 @@ body.auth-open {
   .role-choice {
     grid-template-columns: 1fr;
   }
-
-  .login-card .demo-buttons {
-    grid-template-columns: 1fr;
-  }
-
-  .demo-btn {
-    flex-direction: row;
-    gap: 10px;
-    min-height: 48px;
-  }
 }
 
 /* Touch screens: make everything easy to tap */
@@ -1755,8 +1697,7 @@ body.auth-open {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .role-card,
-  .demo-btn {
+  .role-card {
     transition: none;
   }
 }

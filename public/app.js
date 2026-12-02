@@ -138,7 +138,7 @@ async function api(path, options = {}) {
 
 // ---------------- Login screen & Session ----------------
 const LOGIN_COPY = {
-  login: { title: 'Welcome back', sub: 'Sign in to order food, or create a free account.' },
+  login: { title: 'Welcome back', sub: 'Sign in to continue, or create a customer or restaurant account.' },
   register: { title: 'Create your account', sub: 'It takes about a minute. No payment details needed.' }
 };
 
@@ -185,8 +185,6 @@ function switchAuthTab(mode) {
   const isRegister = mode === 'register';
   document.getElementById('loginForm').classList.toggle('hidden', isRegister);
   document.getElementById('registerForm').classList.toggle('hidden', !isRegister);
-  document.getElementById('demoBlock').classList.toggle('hidden', isRegister);
-
   const tabLogin = document.getElementById('tabLoginBtn');
   const tabReg = document.getElementById('tabRegisterBtn');
   tabLogin.classList.toggle('active', !isRegister);
@@ -256,19 +254,6 @@ function wireLoginScreen() {
     radio.addEventListener('change', () => {
       const isOwner = document.querySelector('#registerForm input[name="role"]:checked').value === 'owner';
       document.getElementById('addressField').classList.toggle('hidden', isOwner);
-    });
-  });
-
-  // Demo accounts
-  document.querySelectorAll('[data-demo-email]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const form = document.getElementById('loginForm');
-      await submitAuth(
-        form,
-        'Signing in…',
-        () => signIn(btn.dataset.demoEmail, btn.dataset.demoPass),
-        (u) => `Signed in as ${u.name} (${u.role})`
-      );
     });
   });
 
@@ -545,7 +530,7 @@ async function afterCartChange() {
 
 async function addToCart(itemId) {
   if (!state.user) {
-    openAuthModal('login', 'Please sign in to add food to your cart. A demo account works too.');
+    openAuthModal('login', 'Sign in or create a customer account to add food to your cart.');
     return false;
   }
   if (state.user.role !== 'customer') {
@@ -870,7 +855,7 @@ function renderChrome() {
 
 async function navigate(tabId) {
   if (!state.user && ['preferences', 'wishlist', 'cart', 'orders'].includes(tabId)) {
-    openAuthModal('login', 'Please sign in to use this part of TasteBox. A demo account works too.');
+    openAuthModal('login', 'Please sign in to use this part of TasteBox.');
     return;
   }
   state.activeTab = tabId;

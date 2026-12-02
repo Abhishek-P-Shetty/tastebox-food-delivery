@@ -24,7 +24,7 @@ A full-stack food ordering and restaurant management web application built from 
    *(Note: On Windows PowerShell, `node ...` works directly even if `npm.ps1` script execution is restricted; if using npm, use `npm.cmd start` or `npm.cmd test`.)*
 
 ## Login Screen, Currencies & Devices
-- **Login screen**: after the loading screen, anyone who is not signed in sees a full-page login. It has *Sign in* and *Create account* tabs, a show/hide password button, plain-language error messages and one-tap demo accounts. The account form follows the class diagram: name, e-mail, phone number and address (Customer), with a choice between Customer and Restaurant. Admin accounts are not self-service. A small "Look around without signing in" link keeps guest browsing.
+- **Login screen**: after the loading screen, anyone who is not signed in sees a full-page login. It has *Sign in* and *Create account* tabs, a show/hide password button, plain-language error messages, and no demo-account shortcuts. Accounts can be created as Customer or Restaurant; admin accounts are set up by TasteBox staff. A small "Look around without signing in" link keeps guest browsing.
 - **Currencies**: USD, INR, EUR, GBP, AED, AUD, CAD, SGD and JPY, chosen from the *Currency* menu on the login screen and in the header. The choice is remembered on the device. Prices are stored and charged in USD; the menu only changes how amounts are *shown*. The rates are approximate and live in `public/currency.js` (edit `rate` to update them). Restaurant and admin forms enter amounts in USD and are labelled that way.
 - **All devices**: layouts adapt from phones to desktops (tabs scroll sideways on small screens, 16px form fields so phones do not zoom, 44px tap targets on touch screens, notch-safe spacing).
 
@@ -39,7 +39,8 @@ A full-stack food ordering and restaurant management web application built from 
 - **More food**: 7 restaurants and 60+ dishes (new: Dosa Darbar, Burger Barn, Wok & Roll, Sweet Tooth Studio).
 - **Layout**: a bottom navigation bar on every screen size (different tabs for customers, restaurants and admins) and a cleaner, calmer look (`public/clean.css`).
 
-## Pre-Seeded Demo Accounts (Also Available via 1-Click Buttons in UI)
+## Development Seed Accounts
+These accounts are created by the development seed for local testing only. The deployed login screen does not provide demo shortcuts, and production passwords are rotated separately.
 | Role | Email | Password |
 | :--- | :--- | :--- |
 | **Customer** | `customer@tastebox.app` | `Customer@123` |
